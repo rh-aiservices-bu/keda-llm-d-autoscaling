@@ -1,0 +1,129 @@
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: demo-llm
+---
+apiVersion: serving.kserve.io/v1alpha2
+kind: LLMInferenceService
+metadata:
+  name: model
+  namespace: demo-llm
+  annotations:
+    opendatahub.io/model-type: generative
+    openshift.io/display-name: model
+    security.opendatahub.io/enable-auth: 'false'
+spec:
+  # `spec.replicas` is deliberately omitted. Per kserve PR #4996, when the
+  # LIS user doesn't set replicas, the controller preserves whatever replica
+  # count an external controller (our KEDA-managed HPA) has put on the
+  # Deployment. Setting `replicas: N` here would reinstate the old
+  # HPA-vs-LIS fight.
+  model:
+    # Modelcar: an OCI image whose filesystem contains the model artifacts
+    # (typically at /models). Pulled once per node by the kubelet, cached
+    # locally — far faster than a per-pod HuggingFace fetch on scale-out.
+    # This image lives on registry.redhat.io; pulls require the cluster's
+    # global pull secret to carry RH registry credentials (standard on OCP).
+    uri: 'oci://registry.redhat.io/rhelai1/modelcar-granite-3-1-8b-instruct-quantized-w4a16:1.5'
+    name: 'granite-3.1-8b-instruct'
+  router:
+    scheduler:
+      template:
+        containers:
+          - name: main
+            env:
+              - name: TOKENIZER_CACHE_DIR
+                value: /tmp/tokenizer-cache
+              - name: HF_HOME
+                value: /tmp/tokenizer-cache
+              - name: TRANSFORMERS_CACHE
+                value: /tmp/tokenizer-cache
+              - name: XDG_CACHE_HOME
+                value: /tmp
+            args:
+              - -v=4
+              - '--cert-path'
+              - /var/run/kserve/tls
+              - --pool-group
+              - inference.networking.x-k8s.io
+              - '--pool-name'
+              - '{{ ChildName .ObjectMeta.Name `-inference-pool` }}'
+              - '--pool-namespace'
+              - '{{ .ObjectMeta.Namespace }}'
+              - '--zap-encoder'
+              - json
+              - '--grpc-port'
+              - '9002'
+              - '--grpc-health-port'
+              - '9003'
+              - '--secure-serving'
+              - '--model-server-metrics-scheme'
+              - https
+              # Note: --kv-cache-usage-percentage-metric was removed in the
+              # newer EPP build shipped with this KServe. Metric names are
+              # now configured via `engineConfigs` in the EndpointPickerConfig
+              # below (defaults work for vLLM; add an engineConfigs section
+              # if you need to override).
+              - '--config-text'
+              - |
+                apiVersion: inference.networking.x-k8s.io/v1alpha1
+                kind: EndpointPickerConfig
+                plugins:
+                - type: single-profile-handler
+                - type: queue-scorer
+                - type: active-request-scorer
+                - type: prefix-cache-scorer
+                schedulingProfiles:
+                - name: default
+                  plugins:
+                  - pluginRef: queue-scorer
+                    weight: 2
+                  - pluginRef: active-request-scorer
+                    weight: 2
+                  - pluginRef: prefix-cache-scorer
+                    weight: 3
+            volumeMounts:
+              - name: tokenizer-cache
+                mountPath: /tmp/tokenizer-cache
+              - name: cachi2-cache
+                mountPath: /cachi2
+        volumes:
+          - name: tokenizer-cache
+            emptyDir: {}
+          - name: cachi2-cache
+            emptyDir: {}
+    route: {}
+    gateway: {}
+  template:
+    tolerations:
+      - key: "nvidia.com/gpu"
+        operator: "Exists"
+        effect: "NoSchedule"
+    containers:
+      - name: main
+        env:
+          - name: VLLM_ADDITIONAL_ARGS
+            # --max-num-seqs caps per-pod concurrent batch. With the load
+            # driver sending -c 200, this forces ~168 into the waiting queue
+            # on a single pod, which trips the KEDA threshold (5) and drives
+            # scale-out to maxReplicaCount.
+            value: "--disable-uvicorn-access-log --max-model-len=16000 --max-num-seqs=32"
+        resources:
+          limits:
+            cpu: '4'
+            memory: 8Gi
+            nvidia.com/gpu: "1"
+          requests:
+            cpu: '4'
+            memory: 8Gi
+            nvidia.com/gpu: "1"
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 8000
+            scheme: HTTPS
+          initialDelaySeconds: 120
+          periodSeconds: 30
+          timeoutSeconds: 30
+          failureThreshold: 5

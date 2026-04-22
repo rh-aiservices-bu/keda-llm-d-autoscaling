@@ -1,0 +1,29 @@
+---
+# Cluster-wide GatewayClass backed by OpenShift's built-in Gateway API
+# implementation (the `openshift.io/gateway-controller/v1` controller ships
+# with OCP Ingress Operator on supported releases).
+apiVersion: gateway.networking.k8s.io/v1
+kind: GatewayClass
+metadata:
+  name: openshift-default
+spec:
+  controllerName: openshift.io/gateway-controller/v1
+---
+# Gateway that the LLMInferenceService picks up via `spec.router.gateway: {}`.
+# Conventionally lives in `openshift-ingress` alongside the OCP router.
+# `allowedRoutes.namespaces.from: All` lets HTTPRoutes in `demo-llm` (or any
+# other namespace) attach without additional ReferenceGrants.
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: openshift-ai-inference
+  namespace: openshift-ingress
+spec:
+  gatewayClassName: openshift-default
+  listeners:
+    - name: http
+      port: 80
+      protocol: HTTP
+      allowedRoutes:
+        namespaces:
+          from: All

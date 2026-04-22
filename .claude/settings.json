@@ -1,0 +1,34 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(gh api *)",
+      "Bash(curl -sL https://raw.githubusercontent.com/pierDipi/rhoai/main/kserve-keda-prometheus/demo/ocp/vllm-gpu.yaml)",
+      "Bash(curl -sL https://raw.githubusercontent.com/pierDipi/rhoai/main/kserve-keda-prometheus/demo/ocp/dsc-raw.yaml)",
+      "Bash(curl -sL https://api.github.com/repos/pierDipi/rhoai/contents/kserve-keda-prometheus/demo/ocp)",
+      "WebSearch",
+      "WebFetch(domain:llm-d.ai)",
+      "WebFetch(domain:github.com)",
+      "Bash(curl -sL https://raw.githubusercontent.com/llm-d/llm-d/main/docs/infra-providers/openshift/README.md)",
+      "Bash(curl -sL https://raw.githubusercontent.com/llm-d/llm-d.ai/main/docs/guide/Installation/workload-autoscaling/hpa-igw.mdx)",
+      "Bash(curl -sL https://raw.githubusercontent.com/llm-d/llm-d.ai/main/docs/guide/Installation/workload-autoscaling/hpa-igw.md)",
+      "Bash(curl -sL https://api.github.com/repos/llm-d/llm-d.ai/contents/docs/guide/Installation/workload-autoscaling)",
+      "Bash(curl -sL https://api.github.com/repos/llm-d/llm-d/contents/guides)",
+      "Bash(curl -sL https://api.github.com/repos/llm-d/llm-d/contents/guides/workload-autoscaling)",
+      "Bash(curl -sL https://raw.githubusercontent.com/llm-d/llm-d/main/guides/workload-autoscaling/README.hpa-epp.md)",
+      "Bash(curl -sL https://raw.githubusercontent.com/llm-d/llm-d/main/guides/inference-scheduling/README.md)",
+      "Bash(curl -sL https://raw.githubusercontent.com/llm-d/llm-d/main/guides/workload-autoscaling/README.md)",
+      "Bash(curl -sL https://raw.githubusercontent.com/llm-d/llm-d/main/guides/workload-autoscaling/helmfile.yaml.gotmpl)",
+      "Bash(curl -sL https://api.github.com/repos/llm-d/llm-d/contents/guides/workload-autoscaling/inference-scheduling-autoscaling)",
+      "Bash(curl -sL https://raw.githubusercontent.com/llm-d/llm-d/main/guides/inference-scheduling/ms-inference-scheduling/values.yaml)",
+      "Bash(curl -sL https://raw.githubusercontent.com/llm-d/llm-d/main/guides/inference-scheduling/gaie-inference-scheduling/values.yaml)",
+      "Bash(chmod +x /Users/phayes/projects/llm-d-keda/load/hey.sh)",
+      "Bash(curl -sL https://raw.githubusercontent.com/opendatahub-io/opendatahub-operator/main/api/components/v1alpha1/kserve_types.go)",
+      "Bash(curl -sL https://raw.githubusercontent.com/kserve/kserve/master/config/crd/full/serving.kserve.io_llminferenceservices.yaml)",
+      "WebFetch(domain:kserve.github.io)",
+      "WebFetch(domain:developers.redhat.com)",
+      "Bash(oc logs *)",
+      "Bash(mkdir -p /Users/phayes/projects/llm-d-keda/llm-inferenceservice /Users/phayes/projects/llm-d-keda/gateway)",
+      "Bash(rmdir /Users/phayes/projects/llm-d-keda/inferenceservice)"
+    ]
+  }
+}

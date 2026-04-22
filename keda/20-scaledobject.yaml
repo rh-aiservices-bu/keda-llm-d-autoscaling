@@ -1,0 +1,55 @@
+---
+# KEDA ScaledObject driving the decode Deployment created by the
+# LLMInferenceService named `model` in `demo-llm`.
+#
+# Finding the Deployment name:
+#   oc get deploy -n demo-llm -l serving.kserve.io/llm-inference-service=model
+# Replace `model-kserve` below with whatever the controller actually created.
+#
+# Trigger: `kserve_vllm:num_requests_waiting` summed across the pool.
+# The PodMonitor the LIS controller creates prefixes all scraped metrics
+# with `kserve_` (see its metricRelabelings), so the series name in Thanos
+# is `kserve_vllm:num_requests_waiting`, not `vllm:num_requests_waiting`.
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: llm-d-decode
+  namespace: demo-llm
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: model-kserve          # <-- verify after `oc apply -f llm-inferenceservice/`
+  pollingInterval: 15
+  cooldownPeriod: 120
+  minReplicaCount: 1
+  maxReplicaCount: 4            # == number of L40S GPUs
+  advanced:
+    horizontalPodAutoscalerConfig:
+      behavior:
+        scaleUp:
+          stabilizationWindowSeconds: 0
+          policies:
+            - type: Percent
+              value: 100
+              periodSeconds: 15
+        scaleDown:
+          stabilizationWindowSeconds: 300
+          policies:
+            - type: Percent
+              value: 100
+              periodSeconds: 15
+  triggers:
+    - type: prometheus
+      metadata:
+        serverAddress: https://thanos-querier.openshift-monitoring.svc:9092
+        authModes: bearer
+        unsafeSsl: "true"
+        namespace: demo-llm
+        metricName: vllm_waiting
+        query: |
+          sum(kserve_vllm:num_requests_waiting{namespace="demo-llm"})
+        threshold: "5"           # scale up when >5 requests queued across pool
+        activationThreshold: "1" # activate (min→1) as soon as anything queues
+      authenticationRef:
+        name: thanos-auth

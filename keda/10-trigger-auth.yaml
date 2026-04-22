@@ -1,0 +1,11 @@
+---
+apiVersion: keda.sh/v1alpha1
+kind: TriggerAuthentication
+metadata:
+  name: thanos-auth
+  namespace: demo-llm
+spec:
+  secretTargetRef:
+    - parameter: bearerToken
+      name: keda-metrics-reader-token
+      key: token

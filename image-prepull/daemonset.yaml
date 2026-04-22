@@ -1,0 +1,77 @@
+---
+# Pre-pulls the modelcar and vLLM images onto every GPU node so that
+# scale-out from KEDA doesn't pay the image-download cost on the first
+# pod landing on a fresh node.
+#
+# How it works:
+#   1. initContainers run `true` against each image — the kubelet has to
+#      pull the image before it can start the container, and the image
+#      lands in the node's container-image cache.
+#   2. The single `pause` container keeps the Pod alive so the kubelet's
+#      image GC treats the images as referenced (not evictable) as long
+#      as the DaemonSet exists.
+#
+# Swap the `image:` values below to match your actual modelcar + vLLM tags.
+# Keep them aligned with llm-inferenceservice/model.yaml.
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: gpu-image-prepull
+  namespace: demo-llm
+  labels:
+    app.kubernetes.io/name: gpu-image-prepull
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: gpu-image-prepull
+  updateStrategy:
+    type: RollingUpdate
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: gpu-image-prepull
+    spec:
+      # Only schedule on GPU nodes. NFD labels nodes with
+      # `nvidia.com/gpu.present=true` via the NVIDIA GPU Operator. If your
+      # cluster uses a different label (e.g. `feature.node.kubernetes.io/pci-10de.present`),
+      # swap it here.
+      nodeSelector:
+        nvidia.com/gpu.present: "true"
+      tolerations:
+        - key: nvidia.com/gpu
+          operator: Exists
+          effect: NoSchedule
+      terminationGracePeriodSeconds: 0
+      automountServiceAccountToken: false
+      priorityClassName: system-node-critical
+      initContainers:
+        # Pull the modelcar — must match llm-inferenceservice/model.yaml
+        # spec.model.uri (strip the `oci://` prefix). Requires the cluster's
+        # pull secret to have registry.redhat.io credentials (default on OCP).
+        - name: prepull-modelcar
+          image: registry.redhat.io/rhelai1/modelcar-granite-3-1-8b-instruct-quantized-w4a16:1.5
+          imagePullPolicy: IfNotPresent
+          command: ["/bin/true"]
+          resources:
+            requests: { cpu: 1m, memory: 8Mi }
+            limits:   { cpu: 10m, memory: 16Mi }
+        # Pull the vLLM runtime image. Must match what the KServe LIS
+        # controller actually spawns — verify with:
+        #   oc get deploy model-kserve -n demo-llm \
+        #     -o jsonpath='{.spec.template.spec.containers[0].image}'
+        - name: prepull-vllm
+          image: registry.redhat.io/rhaiis/vllm-cuda-rhel9@sha256:ec799bb5eeb7e25b4b25a8917ab5161da6b6f1ab830cbba61bba371cffb0c34d
+          imagePullPolicy: IfNotPresent
+          command: ["/bin/true"]
+          resources:
+            requests: { cpu: 1m, memory: 8Mi }
+            limits:   { cpu: 10m, memory: 16Mi }
+      containers:
+        # Minimal container holding the pod alive so the kubelet keeps the
+        # pulled images in its cache.
+        - name: pause
+          image: registry.k8s.io/pause:3.9
+          imagePullPolicy: IfNotPresent
+          resources:
+            requests: { cpu: 1m, memory: 8Mi }
+            limits:   { cpu: 10m, memory: 16Mi }
